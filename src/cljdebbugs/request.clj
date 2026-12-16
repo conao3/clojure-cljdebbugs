@@ -1,53 +1,135 @@
 (ns cljdebbugs.request
   (:require
    [babashka.http-client :as http]
-   [cljdebbugs.primitive :as m.primitive]
+   [cljdebbugs.primitive :as primitive]
    [clojure.data.xml :as xml]
-   [clojure.data.xml.tree :as xml.tree]))
+   [clojure.string :as str])
+  (:import [clojure.lang ExceptionInfo]
+           [javax.xml.stream XMLStreamException]))
 
 (xml/alias-uri 'soap "http://schemas.xmlsoap.org/soap/envelope/")
 (xml/alias-uri 'soapenc "http://schemas.xmlsoap.org/soap/encoding/")
-(xml/alias-uri 'xsd "http://www.w3.org/2001/XMLSchema")
 (xml/alias-uri 'xsi "http://www.w3.org/2001/XMLSchema-instance")
 (xml/alias-uri 's "urn:Debbugs/SOAP")
 
 (defn request [url xml-sexp]
-  (http/post url {:headers {:content-type "text/xml"}
-                  :body (m.primitive/render-xml xml-sexp)}))
+  (http/post url {:headers {:content-type "text/xml; charset=utf-8"
+                            :soapaction "\"Debbugs/SOAP\""}
+                  :body (primitive/render-xml xml-sexp)}))
 
-(defn get-bugs [url query]
-  (->> (->> query m.primitive/get-bugs m.primitive/envelop)
-       (request url)
-       :body
-       xml/parse-str
-       xml-seq
-       (filter #(= (:tag %) ::s/item))
-       (map (comp first :content))))
+(defn- elements [element]
+  (filter xml/element? (:content element)))
 
-(defn- parse-status-item [sexp]
-  (->> sexp
-       :content second
-       :content
-       (mapcat #(list (keyword (name (:tag %)))
-                      (cond (= (->> % :attrs ::xsi/type) "soapenc:Array")
-                            (->> % :content (mapcat :content))
-                            (= (->> % :attrs ::xsi/type) "apachens:Map")
-                            (->> % :content
-                                 (mapcat (fn [x] (->> x :content
-                                                      ((fn [y] (list
-                                                                (->> y first :content first)
-                                                                (= "true" (->> y second :attrs ::xsi/nil))))))))
-                                 (apply array-map))
-                            :else (:content %))))
-       (apply array-map)))
+(defn- children-named [element local-name]
+  (filter #(= local-name (name (:tag %))) (elements element)))
 
-(defn get-status [url ids]
-  (->> (->> ids m.primitive/get-status m.primitive/envelop)
-       (request url)
-       :body
-       xml/parse-str
-       xml-seq
-       (filter #(= (:tag %) ::s/get_statusResponse)) first
-       :content first                   ; skip s/s-gensym3 tag
-       :content
-       (map parse-status-item)))
+(defn- child [element local-name]
+  (first (children-named element local-name)))
+
+(defn- element-text [element]
+  (some->> (:content element)
+           (filter string?)
+           (apply str)
+           str/trim
+           not-empty))
+
+(defn- soap-body [xml-text]
+  (when (string? xml-text)
+    (let [envelope (xml/parse-str xml-text :support-dtd false)]
+      (when (= ::soap/Envelope (:tag envelope))
+        (some #(when (= ::soap/Body (:tag %)) %) (elements envelope))))))
+
+(defn- soap-fault [body status cause]
+  (when-let [fault (some #(when (= ::soap/Fault (:tag %)) %) (elements body))]
+    (let [code (element-text (child fault "faultcode"))
+          message (element-text (child fault "faultstring"))]
+      (ex-info (if message (str "Debbugs SOAP fault: " message) "Debbugs SOAP fault")
+               {:type ::soap-fault :status status :fault-code code :fault-string message}
+               cause))))
+
+(defn- response [url request-form response-tag]
+  (let [{:keys [status body]}
+        (try
+          (request url (primitive/envelop request-form))
+          (catch ExceptionInfo e
+            (let [{:keys [status body]} (ex-data e)]
+              (throw (or (when (and (integer? status) (<= 400 status))
+                           (try
+                             (soap-fault (soap-body body) status e)
+                             (catch XMLStreamException _ nil)))
+                         e)))))
+        envelope-body (soap-body body)]
+    (when-let [fault (soap-fault envelope-body status nil)]
+      (throw fault))
+    (or (some #(when (= response-tag (:tag %)) %) (elements envelope-body))
+        (throw (ex-info (str "Missing " (name response-tag) " in the Debbugs SOAP Body")
+                        {:type ::unexpected-response :status status :response-tag response-tag})))))
+
+(defn- typed? [element uri local legacy-type]
+  (when-let [type (get-in element [:attrs ::xsi/type])]
+    (let [[prefix name] (str/split type #":" 2)
+          resolved-uri (get-in (xml/element-nss element) [:p->u (if name prefix "")])]
+      (if resolved-uri
+        (and (= uri resolved-uri) (= local (or name prefix)))
+        (= type legacy-type)))))
+
+(defn- soap-array? [element]
+  (or (= ::soapenc/Array (:tag element))
+      (typed? element "http://schemas.xmlsoap.org/soap/encoding/" "Array" "soapenc:Array")))
+
+(defn- apache-map? [element]
+  (typed? element "http://xml.apache.org/xml-soap" "Map" "apachens:Map"))
+
+(defn- nil-element? [element]
+  (contains? #{"true" "1"} (get-in element [:attrs ::xsi/nil])))
+
+(defn- bug-ids [reply]
+  (let [array (or (some #(when (soap-array? %) %) (elements reply))
+                  (child reply "Array")
+                  reply)]
+    (keep element-text (children-named array "item"))))
+
+(defn get-bugs
+  "Query Debbugs at url and return a sequence of bug ID strings."
+  [url query]
+  (bug-ids (response url (primitive/get-bugs query) ::s/get_bugsResponse)))
+
+(defn newest-bugs
+  "Return up to amount recently filed bug IDs as strings, in server order."
+  [url amount]
+  (when-not (and (integer? amount) (<= 1 amount Integer/MAX_VALUE))
+    (throw (ex-info "Bug count must be a positive 32-bit integer" {:amount amount})))
+  (bug-ids (response url (primitive/newest-bugs amount) ::s/newest_bugsResponse)))
+
+(defn- parse-status-field [field]
+  (cond
+    (soap-array? field)
+    (mapcat :content (elements field))
+
+    (apache-map? field)
+    (into (array-map)
+          (keep (fn [entry]
+                  (when-let [key (child entry "key")]
+                    [(first (:content key)) (nil-element? (child entry "value"))])))
+          (children-named field "item"))
+
+    :else
+    (:content field)))
+
+(defn- parse-status-item [item]
+  (when-let [value (child item "value")]
+    (when-not (nil-element? value)
+      (into (array-map)
+            (map (fn [field] [(keyword (name (:tag field))) (parse-status-field field)]))
+            (elements value)))))
+
+(defn get-status
+  "Return a sequence of Debbugs status maps for the supplied bug IDs."
+  [url ids]
+  (if (seq ids)
+    (let [reply (response url (primitive/get-status ids) ::s/get_statusResponse)
+          status-map (or (some #(when (apache-map? %) %) (elements reply))
+                         (child reply "s-gensym3")
+                         reply)]
+      (keep parse-status-item (children-named status-map "item")))
+    ()))

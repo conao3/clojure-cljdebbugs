@@ -25,9 +25,13 @@
                ::soapenc/arrayType ~(format "xsd:int[%d]" (count ids))}
      ~@(map (fn [x] [::s/bugs {::xsi/type "xsd:int"} x]) ids)]])
 
+(defn newest-bugs [amount]
+  [::s/newest_bugs
+   [::s/amount {::xsi/type "xsd:int"} amount]])
+
 (defn envelop [body]
   `[::soap/Envelope
-    {::soapenc/encodingStyle "https://schemas.xmlsoap.org/soap/encoding/"
+    {::soap/encodingStyle "http://schemas.xmlsoap.org/soap/encoding/"
      :xmlns/soapenc "http://schemas.xmlsoap.org/soap/encoding/"
      :xmlns/xsd "http://www.w3.org/2001/XMLSchema"
      :xmlns/xsi "http://www.w3.org/2001/XMLSchema-instance"}

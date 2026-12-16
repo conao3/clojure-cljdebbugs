@@ -8,90 +8,88 @@ A Clojure client library for the [Debbugs](https://debbugs.gnu.org/) bug trackin
 
 Debbugs is the bug tracking system used by GNU projects, including GNU Emacs. This library provides a clean interface to query bugs and retrieve their status via the SOAP API.
 
-## Features
-
-- Query bugs by package, severity, tags, and other criteria
-- Retrieve detailed bug status information
-- Clean Clojure-native API with data-driven design
-- XML/SOAP handling abstracted away
-
 ## Requirements
 
-- Clojure 1.11+
-- Java 11+
+- Java 11 or newer
+- Clojure CLI for the examples and build
 
 ## Installation
 
-Add to your `deps.edn`:
+Clone this repository and add it to your application's `deps.edn`:
 
 ```clojure
 {:deps
- {io.github.conao3/cljdebbugs {:git/tag "v0.1.0" :git/sha "..."}}}
+ {io.github.conao3/cljdebbugs {:local/root "/path/to/clojure-cljdebbugs"}}}
 ```
 
 ## Usage
 
-### Get Bugs
-
-Query bugs by package name:
-
 ```clojure
 (require '[cljdebbugs.request :as debbugs])
 
-(def gnu-url "https://debbugs.gnu.org/cgi/soap.cgi?WSDL")
+;; Use the SOAP endpoint, not the WSDL document URL.
+(def gnu-url "https://debbugs.gnu.org/cgi/soap.cgi")
 
-;; Get all bugs for a package
-(debbugs/get-bugs gnu-url {:package "emacs"})
-;; => ("16469" "71284" "57246" ...)
+(debbugs/get-bugs gnu-url {:package "emacs"
+                          :severity ["normal" "important"]})
+;; => ("16469" "71284" ...)
+
+(debbugs/get-status gnu-url ["16469" "71284"])
+;; => ({:bug_num ("16469"), :package ("emacs"), :subject ("...")} ...)
+
+(debbugs/newest-bugs gnu-url 10)
+;; => Bug IDs as strings, newest first as returned by the server
 ```
 
-### Get Bug Status
+These operations query a public tracker. The examples make live requests;
+the development tests use only synthetic SOAP responses.
 
-Retrieve detailed status for specific bug IDs:
+### Command line
 
-```clojure
-(debbugs/get-status gnu-url ["16469" "71284" "57246"])
-;; => ({:bug_num ("16469")
-;;      :package ("emacs")
-;;      :severity ("normal")
-;;      :subject ("...")
-;;      ...}
-;;     ...)
+From the checkout:
+
+```bash
+clojure -M -m cljdebbugs.main --help
+clojure -M -m cljdebbugs.main bugs emacs
+clojure -M -m cljdebbugs.main status 16469 71284
+clojure -M -m cljdebbugs.main newest 10
 ```
+
+The commands use the GNU tracker and print Clojure data. With no command,
+the original sample status lookup still runs.
 
 ## API Reference
 
-### `cljdebbugs.request`
+All functions below are in `cljdebbugs.request`. Pass the instance's SOAP
+endpoint as `url`.
 
-#### `get-bugs [url query]`
-Query bugs from a Debbugs instance. Returns a sequence of bug IDs.
+- `get-bugs [url query]` returns a sequence of bug ID strings. Use scalar
+  values for single filters or a collection for repeated filters.
+- `get-status [url ids]` returns a sequence of status maps in server response
+  order. IDs can be strings or integers. Missing bugs may be absent from the
+  response, and empty input returns an empty sequence without a request.
+- `newest-bugs [url amount]` returns up to `amount` recently filed bug IDs
+  as strings, in server response order. The count must be a positive 32-bit
+  integer. The instance must support the `newest_bugs` SOAP operation.
 
-- `url` - The SOAP endpoint URL
-- `query` - A map of query parameters (e.g., `{:package "emacs"}`)
-
-#### `get-status [url ids]`
-Get detailed status for a list of bug IDs. Returns a sequence of status maps.
-
-- `url` - The SOAP endpoint URL
-- `ids` - A sequence of bug ID strings
+A valid response with no results returns an empty sequence. SOAP faults
+throw an exception with `:fault-code`, `:fault-string`, and the HTTP
+`:status` in `ex-data`. Ordinary HTTP errors are passed through from the
+HTTP client.
 
 ## Development
 
-Run tests:
-
 ```bash
 clojure -X:test
+clj-kondo --lint src test
+clojure -T:build uberjar
 ```
 
-Build:
-
-```bash
-clojure -T:build uber
-```
+See the checked-in WSDL files under `resources/` for the SOAP definitions.
 
 ## License
 
-This project is available under an open source license.
+See [LICENSE](LICENSE).
 
 ## Related Projects
 

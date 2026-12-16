@@ -71,10 +71,15 @@
             (sut/render-xml
              (sut/get-bugs {:package "emacs" :severity ["normal" "important"]}))))))
 
+(t/deftest newest-bugs-test
+  (t/is (= (xml/sexp-as-element
+            [::s/newest_bugs [::s/amount {::xsi/type "xsd:int"} 5]])
+           (xml/parse-str (sut/render-xml (sut/newest-bugs 5))))))
+
 (t/deftest envelop-test
   (t/is (= (xml/sexp-as-element
             [::soap/Envelope
-             {::soapenc/encodingStyle "https://schemas.xmlsoap.org/soap/encoding/"}
+             {::soap/encodingStyle "http://schemas.xmlsoap.org/soap/encoding/"}
              [::soap/Body
               {}]])
            (xml/parse-str
