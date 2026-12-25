@@ -68,6 +68,7 @@ endpoint as `url`.
 - `get-status [url ids]` returns a sequence of status maps in server response
   order. IDs can be strings or integers. Missing bugs may be absent from the
   response, and empty input returns an empty sequence without a request.
+  Values typed `xsd:base64Binary` are decoded as UTF-8 text.
 - `newest-bugs [url amount]` returns up to `amount` recently filed bug IDs
   as strings, in server response order. The count must be a positive 32-bit
   integer. The instance must support the `newest_bugs` SOAP operation.

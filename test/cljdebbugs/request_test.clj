@@ -116,6 +116,36 @@
                :found {"1.2" true "1.3" false}}]
              (sut/get-status url ["17" "25"])))))
 
+(t/deftest get-status-decodes-base64-strings
+  (with-redefs [sut/request
+                (constantly
+                 {:status 200
+                  :body (soap-reply "
+                    <db:get_statusResponse xmlns:data='http://www.w3.org/2001/XMLSchema'
+                                           xmlns:other='urn:other'>
+                      <result schema:type='map:Map'>
+                        <item>
+                          <key>17</key>
+                          <value>
+                            <subject schema:type='data:base64Binary'>Q2Fm\n                              w6kg4oaSIOaXpeacrA==</subject>
+                            <originator schema:type='data:string'>Q2Fmw6k=</originator>
+                            <owner schema:type='other:base64Binary'>Q2Fmw6k=</owner>
+                            <summary schema:type='data:base64Binary'/>
+                            <found_versions schema:type='enc:Array'>
+                              <item schema:type='data:base64Binary'>Q2Fmw6k=</item>
+                              <item schema:type='data:string'>1.2</item>
+                            </found_versions>
+                          </value>
+                        </item>
+                      </result>
+                    </db:get_statusResponse>")})]
+    (t/is (= [{:subject ["Caf\u00e9 \u2192 \u65e5\u672c"]
+               :originator ["Q2Fmw6k="]
+               :owner ["Q2Fmw6k="]
+               :summary []
+               :found_versions ["Caf\u00e9" "1.2"]}]
+             (sut/get-status url ["17"])))))
+
 (t/deftest empty-status-does-not-send-a-request
   (with-redefs [sut/request (fn [& _] (throw (AssertionError. "Unexpected request")))]
     (t/is (empty? (sut/get-status url [])))

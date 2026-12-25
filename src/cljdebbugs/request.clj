@@ -5,6 +5,8 @@
    [clojure.data.xml :as xml]
    [clojure.string :as str])
   (:import [clojure.lang ExceptionInfo]
+           [java.nio.charset StandardCharsets]
+           [java.util Base64]
            [javax.xml.stream XMLStreamException]))
 
 (xml/alias-uri 'soap "http://schemas.xmlsoap.org/soap/envelope/")
@@ -83,6 +85,18 @@
 (defn- nil-element? [element]
   (contains? #{"true" "1"} (get-in element [:attrs ::xsi/nil])))
 
+(defn- base64-element? [element]
+  (typed? element "http://www.w3.org/2001/XMLSchema" "base64Binary" "xsd:base64Binary"))
+
+(defn- decode-base64 [^String text]
+  (String. (.decode (Base64/getMimeDecoder) text) StandardCharsets/UTF_8))
+
+;; Debbugs sends strings containing non-ASCII characters as base64-encoded UTF-8.
+(defn- field-content [element]
+  (if (base64-element? element)
+    (some-> (element-text element) decode-base64 list)
+    (:content element)))
+
 (defn- bug-ids [reply]
   (let [array (or (some #(when (soap-array? %) %) (elements reply))
                   (child reply "Array")
@@ -104,7 +118,7 @@
 (defn- parse-status-field [field]
   (cond
     (soap-array? field)
-    (mapcat :content (elements field))
+    (mapcat field-content (elements field))
 
     (apache-map? field)
     (into (array-map)
@@ -114,7 +128,7 @@
           (children-named field "item"))
 
     :else
-    (:content field)))
+    (or (field-content field) ())))
 
 (defn- parse-status-item [item]
   (when-let [value (child item "value")]
