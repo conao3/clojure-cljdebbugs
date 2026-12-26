@@ -124,7 +124,7 @@
     (into (array-map)
           (keep (fn [entry]
                   (when-let [key (child entry "key")]
-                    [(first (:content key)) (nil-element? (child entry "value"))])))
+                    [(first (field-content key)) (nil-element? (child entry "value"))])))
           (children-named field "item"))
 
     :else

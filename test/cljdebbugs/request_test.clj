@@ -18,7 +18,7 @@
   (with-redefs [sut/request (constantly {:status 200
                                          :body (->> [::s/get_bugsResponse
                                                      {::xsi/type "soapenc:Array"
-                                                      ::soapenc/Array {::soapenc/arrayType "xsd:int[3]"}}
+                                                      ::soapenc/arrayType "xsd:int[3]"}
                                                      [::s/item {::xsi/type "xsd:int"} "16469"]
                                                      [::s/item {::xsi/type "xsd:int"} "71284"]
                                                      [::s/item {::xsi/type "xsd:int"} "57246"]]
@@ -135,6 +135,11 @@
                               <item schema:type='data:base64Binary'>Q2Fmw6k=</item>
                               <item schema:type='data:string'>1.2</item>
                             </found_versions>
+                            <found schema:type='map:Map'>
+                              <item><key schema:type='data:base64Binary'>Q2Fmw6k=</key><value schema:nil='true'/></item>
+                              <item><key>Q2Fmw6k=</key><value>present</value></item>
+                              <item><key schema:type='other:base64Binary'>MS4y</key><value>present</value></item>
+                            </found>
                           </value>
                         </item>
                       </result>
@@ -143,7 +148,8 @@
                :originator ["Q2Fmw6k="]
                :owner ["Q2Fmw6k="]
                :summary []
-               :found_versions ["Caf\u00e9" "1.2"]}]
+               :found_versions ["Caf\u00e9" "1.2"]
+               :found {"Caf\u00e9" true "Q2Fmw6k=" false "MS4y" false}}]
              (sut/get-status url ["17"])))))
 
 (t/deftest empty-status-does-not-send-a-request
