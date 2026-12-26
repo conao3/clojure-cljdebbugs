@@ -1,0 +1,30 @@
+{
+  "base": "fdaf73013c5d9b48ee0c58f01911910f12750393",
+  "environment": "Codex Cloud, OpenJDK 21.0.13, Clojure CLI 1.12.0.1530, Clojure 1.12.8",
+  "command": "clojure -X:test",
+  "measurement": "Bash time real, fresh JVM per run after dependency preparation",
+  "wall_ms": [
+    4967,
+    4438,
+    4416,
+    4293,
+    5450,
+    3554,
+    4373,
+    3705,
+    4391,
+    4100
+  ],
+  "median_ms": 4382,
+  "mean_ms": 4368.7,
+  "runs": 10,
+  "passed": 10,
+  "per_run": {
+    "tests": 18,
+    "assertions": 51,
+    "failures": 0,
+    "errors": 0,
+    "exit_code": 0
+  },
+  "observed_flakes": 0
+}

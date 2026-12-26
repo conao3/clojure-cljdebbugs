@@ -1,0 +1,34 @@
+{
+  "stage": 1,
+  "files_reviewed": 7,
+  "findings": [
+    {
+      "id": 1,
+      "category": "bug",
+      "location": "src/cljdebbugs/request.clj:127",
+      "title": "Encoded map keys stay encoded",
+      "evidence": "For a found field typed as Apache Map, supply an item with an xsd:base64Binary key Q2Fmw6k= and an xsi:nil='true' value. get-status returns {\"Q2Fmw6k=\" true} instead of {\"Café\" true}. The key path reads the first raw content node and bypasses field-content. Confirm with an encoded key alongside a plain key."
+    },
+    {
+      "id": 2,
+      "category": "test fixture",
+      "location": "test/cljdebbugs/request_test.clj:21",
+      "title": "Array metadata is a stringified map",
+      "evidence": "The fixture uses soapenc:Array as an attribute with a map value. The serializer emits the map as text instead of setting soapenc:arrayType on the response. The assertion checks direct item extraction and can fail. Inspect the emitted attributes before correcting the fixture."
+    },
+    {
+      "id": 3,
+      "category": "duplication",
+      "location": "test/cljdebbugs/primitive_test.clj:35-58",
+      "title": "Two inputs share one expected XML tree",
+      "evidence": "The scalar severity and singleton vector cases repeat the same four query nodes. Share the expected element while preserving both inputs and assertions. They exercise different branches."
+    }
+  ],
+  "empty_categories": [
+    "unfailable tests",
+    "redundant wrappers",
+    "restating comments",
+    "confirmed dead legacy paths",
+    "fixed sleeps"
+  ]
+}

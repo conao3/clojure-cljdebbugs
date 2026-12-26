@@ -1,0 +1,12 @@
+cljdebbugs.main/-main ([& [command arg & more :as args]])
+cljdebbugs.main/gnu-url "https://debbugs.gnu.org/cgi/soap.cgi"
+cljdebbugs.primitive/envelop ([body])
+cljdebbugs.primitive/get-bugs ([query])
+cljdebbugs.primitive/get-status ([ids])
+cljdebbugs.primitive/newest-bugs ([amount])
+cljdebbugs.primitive/render-xml ([sexp])
+cljdebbugs.primitive/sexp-hiccup ([sexp])
+cljdebbugs.request/get-bugs ([url query])
+cljdebbugs.request/get-status ([url ids])
+cljdebbugs.request/newest-bugs ([url amount])
+cljdebbugs.request/request ([url xml-sexp])
